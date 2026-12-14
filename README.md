@@ -8,13 +8,15 @@
 
 ## 🔗 Fast links
 
-- **DEMO EN VIVO:** [codi-shopify-prueba.vercel.app](https://codi-shopify-prueba.vercel.app)
+- **DEMO EN VIVO:** [w1dzhisb8k.execute-api.us-east-1.amazonaws.com](https://w1dzhisb8k.execute-api.us-east-1.amazonaws.com/)
 - **PRUEBAS EN PRODUCCIÓN:** [salta a la evidencia](#probado-en-producción)
 - **DOCUMENTOS:** [Arquitectura](./docs/arquitectura.md) · [Prueba](./docs/prueba.md) · [Instalación](./docs/instalacion.md) · [Evidencia de AWS](./docs/evidencia-produccion.md) · [Privacidad](./docs/acuerdo-privacidad.md) · [Textos de entrega](./docs/entrega-pey-build.md)
 - **CÓDIGO:** [`infra/`](./infra/) · [`lambdas/`](./lambdas/) · [`demo-prod/web/`](./demo-prod/web/) · [`tests/`](./tests/)
 - **PARA AGENTES:** [AGENTS.md](./AGENTS.md)
 
 Cada enlace de la demo abre una aplicación real desplegada contra el API real de Pey, no una maqueta.
+
+**Todo en AWS CDK:** dos stacks, `CodiShopifyStack` (backend) y `CodiShopifyDemoStack` (la página de demostración, una Lambda de contenedor detrás de un API Gateway HTTP). Se despliegan con `cdk deploy --all`.
 
 ## En 30 segundos
 
@@ -52,9 +54,9 @@ Funciona hoy contra el backend real en AWS, el API real de Pey y una tienda real
 | Transacciones de Pey | `01M970PAYDK0S5QXRD2TPQZWH8` (#1003) y `01M979NDT6MY9FCP4A564GWXZN` (#1004); ambas están en la nota del pedido |
 | Pago por push | Pedido **#1008**: la demo pidió el cobro a un celular, el pago se autorizó en la app del banco el 13 dic 2026 y el pedido pasó a **Pagado** con la transacción `01M9SHMXE27FM1BWEKJ2GT2A1E` |
 | Quién marcó el pedido | El backend, al confirmar el pago con Pey |
-| Demo viva | https://codi-shopify-prueba.vercel.app |
+| Demo viva | https://w1dzhisb8k.execute-api.us-east-1.amazonaws.com/ |
 
-**Compruébalo en 2 minutos:** abre la demo, pulsa *Generar QR de cobro*, escanea el QR y paga un centavo. La página muestra el pedido pasando a *Pagado*. El cargo es real y no se devuelve.
+**Compruébalo en 2 minutos:** abre la demo, elige *Pago CoDi QR*, pulsa *Pagar con CoDi QR*, escanea el QR y paga un centavo. La página muestra el pedido pasando a *Pagado*. El cargo es real y no se devuelve.
 
 ![La demo en producción](./docs/img/demo-pagina.png)
 
@@ -152,7 +154,7 @@ Todo está en carpetas; aparte de este README y de [AGENTS.md](./AGENTS.md) no h
 ├── lambdas/     shared/ (código común) · create_charge · get_status · webhook_pey
 ├── ops/         keys.py (llaves de comercio) · iam/ (políticas) · deploy-live (actualiza el stack vivo)
 ├── local/       backend en Docker con DynamoDB Local y .env.example
-├── demo-prod/   ejemplo completo y demo pública (Next.js en Vercel)
+├── demo-prod/   ejemplo completo y demo pública (Next.js en Lambda, stack `CodiShopifyDemoStack`)
 └── tests/       65 pruebas (unitarias y con DynamoDB Local)
 ```
 

@@ -3,6 +3,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  output: "standalone",
   outputFileTracingIncludes: { "/": ["./public/*.zip"] },
   turbopack: { root: path.resolve(__dirname) },
   experimental: { serverActions: { bodySizeLimit: "8kb" } },

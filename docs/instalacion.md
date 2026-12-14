@@ -19,7 +19,7 @@ cd ../infra
 cdk deploy
 ```
 
-Al terminar te da `ApiUrl`, `WebhookUrl` y los nombres de tres secretos. Los vas a usar abajo.
+Al terminar te da `ApiUrl`, `WebhookUrl` y los nombres de tres secretos. Los vas a usar abajo. En el repositorio completo, `cdk deploy --all` despliega también la página de demostración (`CodiShopifyDemoStack`); el ZIP del entregable trae solo el backend.
 
 **2. Guarda tu llave de Pey** en AWS (nunca en el código):
 

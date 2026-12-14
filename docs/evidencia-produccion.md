@@ -33,7 +33,7 @@ Las capturas de la consola de AWS, del panel de Pey y de la app del banco están
 
 ## Pago por CoDi push
 
-Cobro real de $0.01 MXN pedido desde la demo pública con la forma de pago «Solicitud en mi app del banco», el 13 dic 2026, contra el stack `codi-gateway-shopify` ya actualizado.
+Cobro real de $0.01 MXN pedido desde la demo pública con la forma de pago «Pago CoDi Push», el 13 dic 2026, contra el stack `codi-gateway-shopify` ya actualizado.
 
 | Dato | Valor |
 | --- | --- |

@@ -56,7 +56,7 @@ Con una llave de comercio pero sin llave de Pey, `POST /charges` responde `503`.
 3. Pey envía `codi.qr.payment_received` a `POST /webhooks/pey`.
 4. `GET /charges/{chargeId}` → `status = paid` y `transactionId`; el pedido queda `PAID` en Shopify con la transacción en su nota.
 
-La forma más rápida de verlo: la demo pública https://codi-shopify-prueba.vercel.app (cargo real de $0.01 MXN).
+La forma más rápida de verlo: la demo pública https://w1dzhisb8k.execute-api.us-east-1.amazonaws.com (cargo real de $0.01 MXN).
 
 ## 4. Despliegue en AWS
 

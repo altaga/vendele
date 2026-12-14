@@ -1,6 +1,6 @@
 # Carga las credenciales de demo-prod/.env en los dos lugares que las usan:
 #   1. AWS Secrets Manager: el backend marca el pedido como pagado en Shopify.
-#   2. Vercel (producción, variables sensibles): la página de la demo.
+#   2. AWS Secrets Manager: la configuración de la página de la demo (CodiShopifyDemoStack).
 # No imprime ningún valor. Se puede volver a ejecutar: reemplaza lo que haya.
 #
 # Uso:  pwsh -File sync-secrets.ps1
@@ -8,12 +8,10 @@
 $ErrorActionPreference = 'Stop'
 
 $envFile = Join-Path $PSScriptRoot '.env'
-$web = Join-Path $PSScriptRoot 'web'
 $names = 'SHOPIFY_SHOP', 'SHOPIFY_CLIENT_ID', 'SHOPIFY_CLIENT_SECRET',
          'CODI_SHOPIFY_API_BASE', 'CODI_SHOPIFY_API_KEY', 'TICKET_SECRET'
 
 if (-not (Test-Path $envFile)) { throw "No existe $envFile" }
-if (-not (Test-Path (Join-Path $web '.vercel/project.json'))) { throw 'La carpeta web no está enlazada a Vercel.' }
 
 $values = @{}
 foreach ($line in Get-Content $envFile) {
@@ -44,14 +42,20 @@ finally {
 }
 Write-Host 'AWS: listo.'
 
-foreach ($name in $names) {
-    # El valor entra por la entrada estándar para que no aparezca en la línea de comandos.
-    $output = $values[$name] | vercel env add $name production --sensitive --force --cwd $web 2>&1
-    if ($LASTEXITCODE -ne 0) {
-        $safe = ($output | Out-String).Replace($values[$name], '<oculto>')
-        throw "Vercel rechazó ${name}:`n$safe"
-    }
-    Write-Host "Vercel: $name listo."
+Write-Host 'AWS: cargando la configuración de la demo...'
+$demo = New-TemporaryFile
+try {
+    $config = [ordered]@{}
+    foreach ($name in $names) { $config[$name] = $values[$name] }
+    $config | ConvertTo-Json -Compress | Set-Content -Path $demo -NoNewline -Encoding utf8NoBOM
+    aws secretsmanager put-secret-value `
+        --secret-id codi-gateway-shopify-demo-config `
+        --secret-string "file://$($demo.FullName)" `
+        --profile bounties --region us-east-1 `
+        --query Name --output text | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'AWS rechazó el secreto de la demo.' }
 }
-
-Write-Host 'Todo cargado. Falta publicar la página.'
+finally {
+    Remove-Item $demo -Force
+}
+Write-Host 'Todo cargado.'

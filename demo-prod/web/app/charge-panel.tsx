@@ -129,10 +129,10 @@ export function ChargePanel({ enabled }: { enabled: boolean }) {
         <fieldset className="method">
           <legend>Forma de pago</legend>
           <label>
-            <input type="radio" name="method" checked={method === "qr"} onChange={() => setMethod("qr")} /> Escanear QR
+            <input type="radio" name="method" checked={method === "qr"} onChange={() => setMethod("qr")} /> Pago CoDi QR
           </label>
           <label>
-            <input type="radio" name="method" checked={method === "push"} onChange={() => setMethod("push")} /> Solicitud en mi app del banco
+            <input type="radio" name="method" checked={method === "push"} onChange={() => setMethod("push")} /> Pago CoDi Push
           </label>
           {method === "push" && (
             <label className="phone">
@@ -153,7 +153,7 @@ export function ChargePanel({ enabled }: { enabled: boolean }) {
 
       {(!charge || paid || expired) && (
         <button type="button" className="action" onClick={create} disabled={!enabled || creating || (method === "push" && phone.length !== 10)}>
-          {creating ? "Creando el pedido…" : charge ? "Hacer otra compra" : method === "push" ? "Pedir el cobro a mi app" : "Generar QR de cobro"}
+          {creating ? "Creando el pedido…" : charge ? "Hacer otra compra" : method === "push" ? "Pagar con CoDi Push" : "Pagar con CoDi QR"}
         </button>
       )}
 

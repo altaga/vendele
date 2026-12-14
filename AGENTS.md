@@ -18,7 +18,7 @@ Read this file first. Evaluate the committed code, not the screenshots. Language
 | `ops/iam/` | IAM policies for the CDK deployer and the CloudFormation execution role |
 | `ops/deploy-live.ps1`, `deploy-live.py` | Update the already deployed stack keeping its fixed secret names |
 | `local/` | Docker backend with DynamoDB Local (`docker-compose.yml`, `gateway/`, `create_tables.py`, `.env.example`) |
-| `demo-prod/web/` | Next.js demo and complete merchant-side example (Vercel). Uses Server Actions as a proxy |
+| `demo-prod/web/` | Next.js demo and complete merchant-side example. Deployed with CDK as `CodiShopifyDemoStack` (container Lambda behind an HTTP API). Uses Server Actions as a proxy |
 | `tests/` | 65 tests (unit and DynamoDB Local integration) |
 | `docs/` | `arquitectura.md`, `prueba.md`, `instalacion.md`, `evidencia-produccion.md`, `acuerdo-privacidad.md`, `entrega-pey-build.md`, `img/` |
 
@@ -94,13 +94,13 @@ Source of truth when this file and the code disagree: the handlers in `lambdas/`
 | Marking the Shopify order | verified (automated tests) | `tests/test_shopify_order_sync.py` |
 | CoDi push: request body, webhook matching, exact amount, reconciliation, phone never stored | verified (automated tests) | `tests/test_shopify_push.py`, `tests/test_shopify_engine.py` |
 | Two real MXN 0.01 payments marking orders #1003 and #1004 | verified in production, 6 Dec 2026 | `README.md`, `docs/evidencia-produccion.md`, `docs/img/` |
-| Live demo | hosted | https://codi-shopify-prueba.vercel.app |
+| Live demo | hosted (AWS, `CodiShopifyDemoStack`) | https://w1dzhisb8k.execute-api.us-east-1.amazonaws.com/ |
 
 ---
 
 ## 7. Secrets and push policy
 
-Never commit: Pey API keys, `whsec_` secrets, Shopify app credentials, merchant keys (`cgshp_live_…`), AWS credentials or profiles, account IDs, `.env` files, `cdk.out/`, `.venv/`, `node_modules/`, `.vercel/`. Safe to commit: `local/.env.example` and the `<CUENTA>`/`<REGION>` placeholders in `ops/iam/`. Before a push, search staged files for `AKIA`, `whsec_`, `cgshp_live_`, `BEGIN ... PRIVATE KEY`.
+Never commit: Pey API keys, `whsec_` secrets, Shopify app credentials, merchant keys (`cgshp_live_…`), AWS credentials or profiles, account IDs, `.env` files, `cdk.out/`, `.venv/`, `node_modules/`. Safe to commit: `local/.env.example` and the `<CUENTA>`/`<REGION>` placeholders in `ops/iam/`. Before a push, search staged files for `AKIA`, `whsec_`, `cgshp_live_`, `BEGIN ... PRIVATE KEY`.
 
 ---
 
@@ -134,7 +134,7 @@ Hackatón México 2026 (pey.build), Shopify bounty. The deliverable texts are in
 
 ## 11. Quick verification checklist
 
-1. `GET https://codi-shopify-prueba.vercel.app/` returns 200.
+1. `GET https://w1dzhisb8k.execute-api.us-east-1.amazonaws.com/` returns 200.
 2. From the root, the unit tests pass without services.
 3. `git ls-files` contains no `.env`, `cdk.out/` or keys.
 4. `infra/stacks/shopify_stack.py` defines 3 Lambdas, 4 tables and 3 secrets.

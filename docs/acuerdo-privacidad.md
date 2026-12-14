@@ -39,9 +39,8 @@ Los pedidos que quedan en Shopify se conservan según la configuración de la ti
 | Proveedor | Función |
 | --- | --- |
 | Shopify | Pedidos de la tienda |
-| Amazon Web Services (región `us-east-1`, Estados Unidos) | Backend y base de datos |
+| Amazon Web Services (región `us-east-1`, Estados Unidos) | Backend, base de datos y página de demostración |
 | Pey | Generación del cobro CoDi y confirmación del pago |
-| Vercel | Página de demostración, cuando se utiliza |
 
 Cuando el comerciante instala el backend en su propia cuenta de AWS, los registros quedan en esa cuenta y bajo su control.
 

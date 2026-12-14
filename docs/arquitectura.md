@@ -31,7 +31,7 @@ El navegador del cliente nunca habla con el backend: lo hace el servidor de la t
 | `lambdas/<función>/handler.py` | Un handler delgado por Lambda: valida, llama a `shared/` y responde |
 | `lambdas/shared/` | Código común, una sola copia: `auth`, `config`, `ddb`, `pey`, `reconcile`, `response`, `shopify`, `validation` |
 | `ops/keys.py` | Emite y revoca llaves de comercio (CLI con las credenciales AWS del comercio, no es un endpoint) |
-| `demo-prod/` | Ejemplo completo y demo pública (página Next.js en Vercel) |
+| `demo-prod/` | Ejemplo completo y demo pública (página Next.js en una Lambda de contenedor con API Gateway, stack `CodiShopifyDemoStack`) |
 | `tests/` | Pruebas unitarias y de integración con DynamoDB Local |
 
 Las tres Lambdas se empaquetan juntas (`lambdas/` entero): cada una arranca su propio `handler` e importa `shared.*`.
