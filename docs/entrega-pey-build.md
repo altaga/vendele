@@ -8,7 +8,7 @@ Borradores para pegar en el Portal de pey.build (descripción ≤ 500 palabras, 
 
 **CoDi Gateway para Shopify**
 
-**Probado en producción:** un cobro real de $0.01 MXN pagado con una app bancaria el 6 dic 2026 dejó el pedido #1003 de una tienda Shopify como pagado, con la transacción de Pey en su nota y backend real en AWS. Demo viva: https://codi-shopify-prueba.vercel.app. **Para usarlo:** despliega el backend con `cdk deploy`, guarda tu llave de Pey, conecta tu app de Shopify, emite tu llave de comercio y pide el cobro de cada pedido al backend. Pasos con comandos en el `README.md` del repositorio.
+**Probado en producción:** un cobro real de $0.01 MXN pagado con una app bancaria el 6 dic 2026 dejó el pedido #1003 de una tienda Shopify como pagado, con la transacción de Pey en su nota y backend real en AWS. También se probó el pago por CoDi push: el pedido #1008 pasó a pagado tras autorizar la solicitud en la app del banco el 13 dic 2026. Demo viva: https://codi-shopify-prueba.vercel.app. **Para usarlo:** despliega el backend con `cdk deploy`, guarda tu llave de Pey, conecta tu app de Shopify, emite tu llave de comercio y pide el cobro de cada pedido al backend. Pasos con comandos en el `README.md` del repositorio.
 
 Pasarela de cobros CoDi (QR Banxico) independiente para tiendas Shopify. El comercio genera un cobro CoDi para una orden en MXN, muestra el código QR al cliente y confirma el pago únicamente cuando el backend verifica el evento firmado por Pey.
 

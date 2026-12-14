@@ -30,3 +30,15 @@ Funciones Lambda:
 ## Capturas
 
 Las capturas de la consola de AWS, del panel de Pey y de la app del banco están en la sección «Las pruebas por dentro» del [README](../README.md#las-pruebas-por-dentro).
+
+## Pago por CoDi push
+
+Cobro real de $0.01 MXN pedido desde la demo pública con la forma de pago «Solicitud en mi app del banco», el 13 dic 2026, contra el stack `codi-gateway-shopify` ya actualizado.
+
+| Dato | Valor |
+| --- | --- |
+| Pedido de Shopify | **#1008**, creado a las 23:50 (CDMX) |
+| Resultado | De *Pago pendiente* a **Pagado**, marcado por el backend |
+| Transacción de Pey | `01M9SHMXE27FM1BWEKJ2GT2A1E` |
+
+Se comprueba en la tabla «Pedidos en la tienda de Shopify» de la demo, que lee la tienda en vivo.

@@ -50,6 +50,7 @@ Funciona hoy contra el backend real en AWS, el API real de Pey y una tienda real
 | Pedidos | **#1003** y **#1004**, de *Pago pendiente* a **Pagado** |
 | Cobros | 2 de $0.01 MXN **reales**, pagados con una app bancaria el 6 dic 2026 |
 | Transacciones de Pey | `01M970PAYDK0S5QXRD2TPQZWH8` (#1003) y `01M979NDT6MY9FCP4A564GWXZN` (#1004); ambas están en la nota del pedido |
+| Pago por push | Pedido **#1008**: la demo pidió el cobro a un celular, el pago se autorizó en la app del banco el 13 dic 2026 y el pedido pasó a **Pagado** con la transacción `01M9SHMXE27FM1BWEKJ2GT2A1E` |
 | Quién marcó el pedido | El backend, al confirmar el pago con Pey |
 | Demo viva | https://codi-shopify-prueba.vercel.app |
 
