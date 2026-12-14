@@ -1,4 +1,4 @@
-"""POST /webhooks/pey — evento ``codi.qr.payment_received`` (Standard Webhooks).
+"""POST /webhooks/pey — eventos ``codi.qr.payment_received`` y ``codi.pn.payment_received`` (Standard Webhooks).
 
 Garantías:
 - Firma verificada siempre (fail-closed).
@@ -27,6 +27,7 @@ dynamodb = ddb_resource()
 charges_table = dynamodb.Table(os.environ["CHARGES_TABLE"])
 processed_table = dynamodb.Table(os.environ["PROCESSED_WEBHOOKS_TABLE"])
 IDEMPOTENCY_TTL_SECONDS = 7 * 24 * 60 * 60
+HANDLED_EVENTS = ("codi.qr.payment_received", "codi.pn.payment_received")
 
 
 def _verify(raw_body: str, headers: dict) -> bool:
@@ -84,6 +85,18 @@ def _find_charge(pey_qr_id: str, num_ref: str) -> dict | None:
     return None
 
 
+def _find_push_charge(body: dict) -> dict | None:
+    """El aviso del push no trae el id del QR: se liga por el ``chargeId`` que se mandó como
+    metadata (Pey la devuelve firmada). Solo cuenta si el cobro es de tipo push."""
+    metadata = body.get("metadata") if isinstance(body.get("metadata"), dict) else {}
+    external = metadata.get("externalMetadata") if isinstance(metadata.get("externalMetadata"), dict) else {}
+    charge_id = str(external.get("chargeId") or "")
+    if not charge_id or len(charge_id) > 64:
+        return None
+    item = charges_table.get_item(Key={"chargeId": charge_id}).get("Item")
+    return item if item and item.get("method") == "push" else None
+
+
 def _mark_paid(charge_id: str, transaction_id: str, now_iso: str) -> bool:
     """True si la transición pending -> paid ocurrió; False si el cobro ya no estaba pending."""
     try:
@@ -130,7 +143,8 @@ def handler(event: dict, context) -> dict:
     if not isinstance(body, dict):
         return bad_request("Cuerpo JSON inválido")
 
-    if body.get("type", "") != "codi.qr.payment_received":
+    event_type = body.get("type", "")
+    if event_type not in HANDLED_EVENTS:
         return ok({"ignored": True, "reason": f"Tipo de evento no manejado: {body.get('type', '')}"})
 
     data = body.get("data") if isinstance(body.get("data"), dict) else {}
@@ -148,7 +162,12 @@ def handler(event: dict, context) -> dict:
         return ok({"duplicate": True, "transactionId": transaction_id})
 
     try:
-        charge = _find_charge(pey_qr_id, num_ref)
+        if event_type == "codi.pn.payment_received":
+            charge = _find_push_charge(body)
+        else:
+            charge = _find_charge(pey_qr_id, num_ref)
+            if charge and charge.get("method") == "push":
+                charge = None  # un aviso de QR nunca paga un cobro por push
     except Exception as exc:  # noqa: BLE001
         print(f"[ERROR] Consulta DynamoDB: {type(exc).__name__}")
         _release(transaction_id)

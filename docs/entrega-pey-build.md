@@ -33,7 +33,7 @@ Requisito: Docker. Los comandos corren desde la raíz del repositorio.
 
 **Pruebas automatizadas**
 
-- **CoDi Gateway para Shopify (backend):** `python -m unittest discover -s tests -p "test_*.py"` (46 pruebas).
+- **CoDi Gateway para Shopify (backend):** `python -m unittest discover -s tests -p "test_*.py"` (65 pruebas).
 
 Las pruebas de integración usan DynamoDB Local y no llaman a Pey ni a AWS real.
 

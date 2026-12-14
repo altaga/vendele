@@ -37,6 +37,8 @@ flowchart LR
   linkStyle default stroke:#7c3aed,stroke-width:2px
 ```
 
+El cliente puede pagar de dos formas con CoDi: escaneando el QR, o con una **solicitud en su app del banco** (CoDi push) a partir de su número de celular. Un cobro usa una sola forma, nunca las dos. El celular solo viaja a Pey; no se guarda ni se registra.
+
 Quien marca el pedido es el backend, sin intervención humana, y solo cuando Pey confirmó el pago por el importe exacto, en MXN.
 
 ## Probado en producción
@@ -106,7 +108,7 @@ flowchart LR
   GW --> LS["get_status"]
   GW --> LW["webhook_pey"]
   LC --> Pey["API Pey /codi/qr"]
-  Pey -->|codi.qr.payment_received| LW
+  Pey -->|codi.qr / codi.pn payment_received| LW
   LC --> DDB[(DynamoDB)]
   LS --> DDB
   LW --> DDB
@@ -131,7 +133,7 @@ Las llaves de Pey, el secreto del webhook y las credenciales de Shopify viven en
 
 | Método | Ruta | Descripción |
 | --- | --- | --- |
-| `POST` | `/charges` | Crea cobro y QR (`amount` en MXN, idempotente por `Idempotency-Key`) |
+| `POST` | `/charges` | Crea un cobro (`amount` en MXN, idempotente por `Idempotency-Key`). Por QR por defecto; con `method: "push"` y `phoneNumber` pide el pago a la app del banco |
 | `GET` | `/charges/{chargeId}` | Estado del cobro (`pending` → `paid`); concilia con Pey y sincroniza el pedido |
 | `POST` | `/webhooks/pey` | Aviso de Pey (firma Standard Webhooks, sin llave de comercio) |
 
@@ -150,7 +152,7 @@ Todo está en carpetas; aparte de este README y de [AGENTS.md](./AGENTS.md) no h
 ├── ops/         keys.py (llaves de comercio) · iam/ (políticas) · deploy-live (actualiza el stack vivo)
 ├── local/       backend en Docker con DynamoDB Local y .env.example
 ├── demo-prod/   ejemplo completo y demo pública (Next.js en Vercel)
-└── tests/       46 pruebas (unitarias y con DynamoDB Local)
+└── tests/       65 pruebas (unitarias y con DynamoDB Local)
 ```
 
 La demo de [`demo-prod/web`](./demo-prod/web) es un ejemplo completo del lado de la tienda: crea el pedido, pide el cobro, muestra el QR y espera el pago.

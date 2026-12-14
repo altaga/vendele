@@ -19,7 +19,7 @@ Read this file first. Evaluate the committed code, not the screenshots. Language
 | `ops/deploy-live.ps1`, `deploy-live.py` | Update the already deployed stack keeping its fixed secret names |
 | `local/` | Docker backend with DynamoDB Local (`docker-compose.yml`, `gateway/`, `create_tables.py`, `.env.example`) |
 | `demo-prod/web/` | Next.js demo and complete merchant-side example (Vercel). Uses Server Actions as a proxy |
-| `tests/` | 46 tests (unit and DynamoDB Local integration) |
+| `tests/` | 65 tests (unit and DynamoDB Local integration) |
 | `docs/` | `arquitectura.md`, `prueba.md`, `instalacion.md`, `evidencia-produccion.md`, `acuerdo-privacidad.md`, `entrega-pey-build.md`, `img/` |
 
 ---
@@ -29,7 +29,7 @@ Read this file first. Evaluate the committed code, not the screenshots. Language
 - **Serverless, bring-your-own-infrastructure.** Each merchant deploys the stack in its own AWS account with its own Pey API key.
 - **Components:** HTTP API Gateway, 3 Lambdas (Python 3.12), 4 DynamoDB tables, 3 Secrets Manager secrets.
 - **The shopper's browser never calls the backend.** The merchant's server does, with a merchant key.
-- **Payment path:** `create_charge` calls Pey `POST /codi/qr`; Pey sends `codi.qr.payment_received` to `webhook_pey`; `get_status` can also reconcile by querying Pey.
+- **Payment path:** `create_charge` calls Pey `POST /codi/qr` (default) or, with `method: "push"`, `POST /codi/pn`; Pey sends `codi.qr.payment_received` or `codi.pn.payment_received` to `webhook_pey`; `get_status` can also reconcile by querying Pey (`GET /transaction/codi/qr/{id}` for QR, `GET /transaction/{id}` for push).
 - **Order path:** once a charge is `paid`, `shared/shopify.py` calls Shopify Admin GraphQL `orderMarkAsPaid`.
 - Pey integration: Standard Webhooks signatures, MXN only.
 
@@ -37,18 +37,21 @@ Read this file first. Evaluate the committed code, not the screenshots. Language
 
 ## 3. Invariants (never weaken)
 
-1. A charge becomes `paid` only through a conditional transition, verified by a valid Standard Webhooks signature or by reconciliation with Pey.
-2. Reconciliation queries Pey at most once every 15 seconds per charge, and accepts only `PAID` with the exact amount.
-3. The Shopify order is marked paid only if it belongs to the configured shop, owes exactly the charged amount, and is in MXN.
-4. Webhook without `whsec_` configured returns `503`; invalid or missing signature returns `401`.
-5. Merchant keys are `cgshp_live_<43>`. Only the SHA-256 is stored. Missing or revoked key returns `401`.
-6. Per-object authorization: a charge has a `tenantId`; another merchant gets `404`, same as a missing charge.
-7. `Idempotency-Key` is stored as `tenantId#<key>`: same amount repeats the `200`, different amount returns `409`.
-8. Each `transactionId` is processed once (`ProcessedWebhooks`, TTL 7 days). If saving fails, it is released so Pey retries.
-9. Without a Pey key, charges return `503`. There is no simulated mode.
-10. No CORS: the only client is a server. Errors never include internal detail; logs never include keys or bodies.
-11. Charges and idempotency keys expire after 90 days (`ttl`). Tables for charges, keys and idempotency have point-in-time recovery and `RETAIN`.
-12. `get_status` can only read and update a charge; it cannot create or delete.
+1. A charge uses exactly one method, `qr` or `push`, never both. A QR event never pays a push charge and a push event never pays a QR charge. Reusing an idempotency key with another method returns `409`.
+2. The push phone number (10 digits) goes only to Pey: it is never stored, logged or returned.
+3. The paid amount must equal the charged amount to the cent (no tolerance).
+4. A charge becomes `paid` only through a conditional transition, verified by a valid Standard Webhooks signature or by reconciliation with Pey.
+5. Reconciliation queries Pey at most once every 15 seconds per charge, and accepts only `PAID` with the exact amount.
+6. The Shopify order is marked paid only if it belongs to the configured shop, owes exactly the charged amount, and is in MXN.
+7. Webhook without `whsec_` configured returns `503`; invalid or missing signature returns `401`.
+8. Merchant keys are `cgshp_live_<43>`. Only the SHA-256 is stored. Missing or revoked key returns `401`.
+9. Per-object authorization: a charge has a `tenantId`; another merchant gets `404`, same as a missing charge.
+10. `Idempotency-Key` is stored as `tenantId#<key>`: same amount repeats the `200`, different amount returns `409`.
+11. Each `transactionId` is processed once (`ProcessedWebhooks`, TTL 7 days). If saving fails, it is released so Pey retries.
+12. Without a Pey key, charges return `503`. There is no simulated mode.
+13. No CORS: the only client is a server. Errors never include internal detail; logs never include keys or bodies.
+14. Charges and idempotency keys expire after 90 days (`ttl`). Tables for charges, keys and idempotency have point-in-time recovery and `RETAIN`.
+15. `get_status` can only read and update a charge; it cannot create or delete.
 
 ---
 
@@ -56,7 +59,7 @@ Read this file first. Evaluate the committed code, not the screenshots. Language
 
 | Method | Route | Auth | Notes |
 | --- | --- | --- | --- |
-| `POST` | `/charges` | `Authorization: Bearer cgshp_live_…` | Body `amount` (MXN), `orderId`, `shop`, `concept`. Header `Idempotency-Key`. Returns `qrString` |
+| `POST` | `/charges` | `Authorization: Bearer cgshp_live_…` | Body `amount` (MXN), `orderId`, `shop`, `concept`, optional `method` (`qr` default or `push`) and, for push, `phoneNumber` (10 digits). Header `Idempotency-Key`. Returns `qrString` (empty for push) and `method` |
 | `GET` | `/charges/{chargeId}` | Bearer | `pending` to `paid`; reconciles and syncs the order |
 | `POST` | `/webhooks/pey` | Standard Webhooks signature | No merchant key |
 
@@ -89,6 +92,7 @@ Source of truth when this file and the code disagree: the handlers in `lambdas/`
 | Amount, `orderId` and `shop` validation; real signature check | verified (automated tests) | `tests/test_shopify_hardening.py` |
 | Reconciliation with Pey | verified (automated tests) | `tests/test_shopify_reconcile.py` |
 | Marking the Shopify order | verified (automated tests) | `tests/test_shopify_order_sync.py` |
+| CoDi push: request body, webhook matching, exact amount, reconciliation, phone never stored | verified (automated tests) | `tests/test_shopify_push.py`, `tests/test_shopify_engine.py` |
 | Two real MXN 0.01 payments marking orders #1003 and #1004 | verified in production, 6 Dec 2026 | `README.md`, `docs/evidencia-produccion.md`, `docs/img/` |
 | Live demo | hosted | https://codi-shopify-prueba.vercel.app |
 
@@ -122,7 +126,7 @@ Hackatón México 2026 (pey.build), Shopify bounty. The deliverable texts are in
 2. Moving business rules into handlers instead of `lambdas/shared/`.
 3. Returning a different status for another merchant's charge (it must be `404`).
 4. Adding a simulated payment mode or a fallback that pretends Pey answered.
-5. Storing a merchant key in plain text.
+5. Storing a merchant key in plain text, or storing or logging the push phone number.
 6. Enabling CORS or calling the backend from the shopper's browser.
 7. Committing secrets while debugging.
 

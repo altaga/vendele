@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { mxn, statusOf } from "@/lib/format";
-import type { ChargeState, NewCharge } from "@/lib/types";
+import type { ChargeState, Method, NewCharge } from "@/lib/types";
 import { checkCharge, startCharge } from "./actions";
 
 const POLL_MS = 5000;
@@ -13,6 +13,8 @@ export function ChargePanel({ enabled }: { enabled: boolean }) {
   const [charge, setCharge] = useState<NewCharge | null>(null);
   const [state, setState] = useState<ChargeState | null>(null);
   const [error, setError] = useState("");
+  const [method, setMethod] = useState<Method>("qr");
+  const [phone, setPhone] = useState("");
   const [left, setLeft] = useState(0);
   const [creating, startTransition] = useTransition();
 
@@ -55,7 +57,7 @@ export function ChargePanel({ enabled }: { enabled: boolean }) {
   const create = () =>
     startTransition(async () => {
       setError("");
-      const result = await startCharge().catch(() => null);
+      const result = await startCharge(method, phone).catch(() => null);
       if (result?.ok) {
         setState(null);
         setLeft(Math.max(0, Math.round(result.data.expiresAt - Date.now() / 1000)));
@@ -71,7 +73,16 @@ export function ChargePanel({ enabled }: { enabled: boolean }) {
       <h2 id="till-title">{charge ? `Pedido ${charge.order}` : "Compra de prueba"}</h2>
       <p className="amount">{mxn(charge?.amount ?? 0.01)}</p>
 
-      {charge && !received && !expired && (
+      {charge && charge.method === "push" && !received && !expired && (
+        <p className="clock">
+          Te enviamos una solicitud de pago a tu app del banco. Ábrela y autorízala. Vence en{" "}
+          <strong>
+            {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}
+          </strong>
+        </p>
+      )}
+
+      {charge && charge.method === "qr" && !received && !expired && (
         <>
           {/* eslint-disable-next-line @next/next/no-img-element -- imagen generada en el servidor */}
           <img className="qr" src={charge.qrImage} alt={`Código QR CoDi del pedido ${charge.order}`} width={320} height={320} />
@@ -115,8 +126,34 @@ export function ChargePanel({ enabled }: { enabled: boolean }) {
       )}
 
       {(!charge || paid || expired) && (
-        <button type="button" className="action" onClick={create} disabled={!enabled || creating}>
-          {creating ? "Creando el pedido…" : charge ? "Hacer otra compra" : "Generar QR de cobro"}
+        <fieldset className="method">
+          <legend>Forma de pago</legend>
+          <label>
+            <input type="radio" name="method" checked={method === "qr"} onChange={() => setMethod("qr")} /> Escanear QR
+          </label>
+          <label>
+            <input type="radio" name="method" checked={method === "push"} onChange={() => setMethod("push")} /> Solicitud en mi app del banco
+          </label>
+          {method === "push" && (
+            <label className="phone">
+              Celular (10 dígitos)
+              <input
+                type="tel"
+                inputMode="numeric"
+                autoComplete="tel-national"
+                maxLength={10}
+                pattern="[0-9]{10}"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
+              />
+            </label>
+          )}
+        </fieldset>
+      )}
+
+      {(!charge || paid || expired) && (
+        <button type="button" className="action" onClick={create} disabled={!enabled || creating || (method === "push" && phone.length !== 10)}>
+          {creating ? "Creando el pedido…" : charge ? "Hacer otra compra" : method === "push" ? "Pedir el cobro a mi app" : "Generar QR de cobro"}
         </button>
       )}
 

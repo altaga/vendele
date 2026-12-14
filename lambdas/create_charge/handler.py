@@ -21,7 +21,7 @@ from botocore.exceptions import ClientError
 
 from shared.auth import AuthError, authenticate
 from shared.ddb import resource as ddb_resource
-from shared.pey import PeyNotConfigured, PeyUpstreamError, create_codi_qr
+from shared.pey import PeyNotConfigured, PeyUpstreamError, create_codi_push, create_codi_qr
 from shared.response import (
     bad_gateway,
     bad_request,
@@ -39,7 +39,9 @@ from shared.validation import (
     clean_concept,
     parse_amount,
     validate_idempotency_key,
+    validate_method,
     validate_order_id,
+    validate_phone,
     validate_shop,
 )
 
@@ -98,6 +100,7 @@ def _public_charge(item: dict) -> dict:
         "amount": float(item["amount"]),
         "currency": "MXN",
         "numRef": item.get("numRef", ""),
+        "method": item.get("method", "qr"),
         "peyQrId": item.get("peyQrId", ""),
         "qrString": item.get("qrString", ""),
     }
@@ -138,7 +141,7 @@ def _release_claim(idem_table, pk: str, charge_id: str) -> None:
         pass
 
 
-def _replay_existing(idem_table, pk: str, tenant_id: str, amount: Decimal) -> dict:
+def _replay_existing(idem_table, pk: str, tenant_id: str, amount: Decimal, method: str) -> dict:
     existing = idem_table.get_item(Key={"idempotencyKey": pk}).get("Item")
     if not existing or existing.get("tenantId") != tenant_id:
         return conflict("El cobro está siendo procesado; reintenta", {"Retry-After": "2"})
@@ -153,6 +156,8 @@ def _replay_existing(idem_table, pk: str, tenant_id: str, amount: Decimal) -> di
     charge = charges_table.get_item(Key={"chargeId": existing["chargeId"]}).get("Item")
     if not charge or charge.get("tenantId") != tenant_id:
         return conflict("El cobro previo no está disponible; usa una nueva clave")
+    if charge.get("method", "qr") != method:
+        return conflict("Ya existe un cobro para esta clave/orden con otra forma de pago")
 
     return ok(_public_charge(charge), {"Idempotent-Replayed": "true"})
 
@@ -168,6 +173,9 @@ def handler(event: dict, context) -> dict:
         amount = parse_amount(_amount_from_body(body))
         order_id = validate_order_id(body.get("orderId"), required=False)
         shop = validate_shop(body.get("shop"))
+        method = validate_method(body.get("method"))
+        # El celular solo se reenvía a Pey: no se guarda ni se registra.
+        phone = validate_phone(body.get("phoneNumber")) if method == "push" else ""
         concept = clean_concept(body.get("concept"))
         explicit_idem = validate_idempotency_key(_header(event, "Idempotency-Key"))
     except OverflowError:
@@ -191,23 +199,24 @@ def handler(event: dict, context) -> dict:
             print(f"[ERROR] DynamoDB idempotency claim: {type(exc).__name__}")
             return internal_error("No se pudo verificar idempotencia del cobro")
         if not claimed:
-            return _replay_existing(idem_table, idem_pk, tenant_id, amount)
+            return _replay_existing(idem_table, idem_pk, tenant_id, amount, method)
 
     # Referencia numérica de 6 dígitos generada con CSPRNG (no adivinable).
     num_ref = f"{secrets.randbelow(900000) + 100000}"
 
+    metadata = {
+        "chargeId": charge_id,
+        "orderId": order_id,
+        "shop": shop,
+        "product": "codi-gateway-shopify",
+    }
     try:
-        pey_resp = create_codi_qr(
-            amount=float(amount),
-            concept=concept,
-            num_ref=num_ref,
-            metadata={
-                "chargeId": charge_id,
-                "orderId": order_id,
-                "shop": shop,
-                "product": "codi-gateway-shopify",
-            },
-        )
+        if method == "push":
+            pey_resp = create_codi_push(
+                amount=float(amount), concept=concept, num_ref=num_ref, phone_number=phone, metadata=metadata
+            )
+        else:
+            pey_resp = create_codi_qr(amount=float(amount), concept=concept, num_ref=num_ref, metadata=metadata)
     except PeyNotConfigured as exc:
         if idem_table is not None:
             _release_claim(idem_table, idem_pk, charge_id)
@@ -216,28 +225,28 @@ def handler(event: dict, context) -> dict:
     except PeyUpstreamError as exc:
         if idem_table is not None:
             _release_claim(idem_table, idem_pk, charge_id)
-        print(f"[ERROR] Falló crear QR Pey: {exc}")
-        return bad_gateway("No se pudo crear el QR CoDi con Pey")
-
-    pey_qr_id = pey_resp["peyQrId"]
-    qr_string = pey_resp["qrString"]
+        print(f"[ERROR] Falló crear el cobro en Pey ({method}): {exc}")
+        return bad_gateway("No se pudo crear el cobro CoDi con Pey")
 
     item = {
         "chargeId": charge_id,
         "tenantId": tenant_id,
         "numRef": num_ref,
-        "peyQrId": pey_qr_id,
+        "method": method,
         "amount": Decimal(str(amount)),
         "concept": concept,
         "orderId": order_id,
         "shop": shop,
         "status": "pending",
-        "qrString": qr_string,
-        "qrData": qr_string,
         "createdAt": now_iso,
         "updatedAt": now_iso,
         "ttl": int(time.time()) + RETENTION_SECONDS,
     }
+    if method == "push":
+        item["peyPushId"] = pey_resp["peyPushId"]
+    else:
+        item["peyQrId"] = pey_resp["peyQrId"]
+        item["qrString"] = item["qrData"] = pey_resp["qrString"]
     try:
         charges_table.put_item(Item=item)
         if idem_table is not None:

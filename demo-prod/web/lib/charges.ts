@@ -3,7 +3,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import QRCode from "qrcode";
 import { gatewayConfig, json, request, text, ticketSecret, UpstreamError } from "./config";
 import { accessToken, createPendingOrder, readOrderStatus, readShop, recentOrders, shopDomain } from "./shopify";
-import type { ChargeState, NewCharge, Report } from "./types";
+import type { ChargeState, Method, NewCharge, Report } from "./types";
 
 /** Única salida hacia el backend de cobros. La llave de comercio nunca sale del servidor. */
 
@@ -67,24 +67,32 @@ export function fromTicket(ticket: unknown): { chargeId: string; orderId: string
     : null;
 }
 
-export async function createCharge(): Promise<NewCharge> {
+/** El celular solo se reenvía al backend para pedir el push: no se guarda ni se registra. */
+export async function createCharge(method: Method = "qr", phone = ""): Promise<NewCharge> {
   const order = await createPendingOrder();
   const response = await gateway("/charges", {
     method: "POST",
     headers: { "Idempotency-Key": `order:${order.id}` },
-    body: JSON.stringify({ amount: order.amount, orderId: order.id, shop: shopDomain(), concept: `Pedido Shopify ${order.name}` }),
+    body: JSON.stringify({
+      amount: order.amount,
+      orderId: order.id,
+      shop: shopDomain(),
+      concept: `Pedido Shopify ${order.name}`,
+      ...(method === "push" ? { method, phoneNumber: phone } : {}),
+    }),
   });
   if (!response.ok) throw new UpstreamError(502);
   const raw = await json(response);
   const chargeId = text(raw.chargeId, 40);
-  const qr = text(raw.qrString, 2000);
-  if (!/^ch_[0-9a-f]{16}$/.test(chargeId) || !qr) throw new UpstreamError(502);
+  const qr = method === "qr" ? text(raw.qrString, 2000) : "";
+  if (!/^ch_[0-9a-f]{16}$/.test(chargeId) || (method === "qr" && !qr)) throw new UpstreamError(502);
   return {
     ticket: ticketFor(chargeId, order.id),
     order: order.name,
     amount: order.amount,
     expiresAt: Math.floor(Date.now() / 1000) + QR_SECONDS,
-    qrImage: await QRCode.toDataURL(qr, { width: 640, margin: 2, errorCorrectionLevel: "M" }),
+    method,
+    qrImage: qr ? await QRCode.toDataURL(qr, { width: 640, margin: 2, errorCorrectionLevel: "M" }) : "",
   };
 }
 

@@ -50,6 +50,7 @@ def handler(event: dict, context) -> dict:
             "orderId": item.get("orderId", ""),
             "shop": item.get("shop", ""),
             "numRef": item.get("numRef", ""),
+            "method": item.get("method", "qr"),
             "peyQrId": item.get("peyQrId", ""),
             "qrString": qr,
             "qrData": qr,

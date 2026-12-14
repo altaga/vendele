@@ -10,9 +10,13 @@ import type { ChargeState, NewCharge, Result } from "@/lib/types";
  * nunca llegan al navegador.
  */
 
-export async function startCharge(): Promise<Result<NewCharge>> {
+export async function startCharge(method: unknown, phone: unknown): Promise<Result<NewCharge>> {
+  if (method !== "qr" && method !== "push") return { ok: false, message: "Elige cómo quieres pagar." };
+  if (method === "push" && !(typeof phone === "string" && /^[0-9]{10}$/.test(phone))) {
+    return { ok: false, message: "Escribe tu celular a 10 dígitos." };
+  }
   try {
-    return { ok: true, data: await createCharge() };
+    return { ok: true, data: await createCharge(method, method === "push" ? String(phone) : "") };
   } catch (error) {
     const status = error instanceof UpstreamError ? error.status : 500;
     console.error("startCharge", status);

@@ -313,6 +313,129 @@ class OwnershipIntegrationTests(unittest.TestCase):
         self.assertEqual(body["status"], "paid")
         self.assertEqual(body["transactionId"], tx)
 
+    # --- CoDi push ---------------------------------------------------------------------------
+
+    def _seed_push_charge(self, tenant: str, amount=150) -> dict:
+        charge = {
+            "chargeId": f"ch_{secrets.token_hex(8)}",
+            "tenantId": tenant,
+            "numRef": str(secrets.randbelow(900000) + 100000),
+            "method": "push",
+            "peyPushId": f"01{secrets.token_hex(12).upper()}",
+            "amount": amount,
+            "status": "pending",
+            "orderId": "5002",
+        }
+        self.ddb.Table(self.names["CHARGES_TABLE"]).put_item(Item=charge)
+        return charge
+
+    def _signed_push_event(self, charge: dict, transaction_id: str, amount=150) -> dict:
+        from standardwebhooks import Webhook
+
+        body = json.dumps({
+            "type": "codi.pn.payment_received",
+            "transactionId": transaction_id,
+            "amount": amount,
+            "numRef": "0",
+            "metadata": {"externalMetadata": {"chargeId": charge["chargeId"], "product": "codi-gateway-shopify"}},
+        })
+        ts = datetime.now(timezone.utc)
+        sig = Webhook(os.environ["PEY_WEBHOOK_SECRET"]).sign(f"msg_{transaction_id}", ts, body)
+        return {
+            "headers": {
+                "webhook-id": f"msg_{transaction_id}",
+                "webhook-timestamp": str(int(ts.timestamp())),
+                "webhook-signature": sig,
+            },
+            "body": body,
+        }
+
+    def test_push_webhook_marks_push_charge_paid_once(self) -> None:
+        charge = self._seed_push_charge(self.tenant_a)
+        tx = f"tx_{secrets.token_hex(8)}"
+        resp = self.webhook(self._signed_push_event(charge, tx), None)
+        self.assertEqual(_status(resp), 200)
+        self.assertEqual(json.loads(resp["body"]).get("status"), "paid")
+        dup = self.webhook(self._signed_push_event(charge, tx), None)
+        self.assertTrue(json.loads(dup["body"]).get("duplicate"))
+        owner = self.status(_event(self.key_a, path_params={"chargeId": charge["chargeId"]}), None)
+        body = json.loads(owner["body"])
+        self.assertEqual((body["status"], body["method"], body["transactionId"]), ("paid", "push", tx))
+
+    def test_push_webhook_with_other_amount_does_not_pay(self) -> None:
+        charge = self._seed_push_charge(self.tenant_a)
+        for amount in (150.01, 149.99):
+            resp = self.webhook(self._signed_push_event(charge, f"tx_{secrets.token_hex(8)}", amount), None)
+            self.assertEqual(json.loads(resp["body"]).get("status"), "amount_mismatch")
+        owner = self.status(_event(self.key_a, path_params={"chargeId": charge["chargeId"]}), None)
+        self.assertEqual(json.loads(owner["body"])["status"], "pending")
+
+    def test_push_webhook_for_unknown_or_qr_charge_is_unmatched(self) -> None:
+        qr_charge = self._seed_pending_charge(self.tenant_a)  # cobro por QR: no lo paga un aviso de push
+        resp = self.webhook(self._signed_push_event(qr_charge, f"tx_{secrets.token_hex(8)}"), None)
+        self.assertTrue(json.loads(resp["body"]).get("unmatched"))
+        ghost = {"chargeId": "ch_inexistente"}
+        resp = self.webhook(self._signed_push_event(ghost, f"tx_{secrets.token_hex(8)}"), None)
+        self.assertTrue(json.loads(resp["body"]).get("unmatched"))
+
+    def test_qr_webhook_never_pays_a_push_charge_by_numref(self) -> None:
+        charge = self._seed_push_charge(self.tenant_a)
+        event = self._signed_payment_event({**charge, "peyQrId": ""}, f"tx_{secrets.token_hex(8)}")
+        body = json.loads(event["body"])
+        body["numRef"] = charge["numRef"]
+        event = self._resign(body)
+        resp = self.webhook(event, None)
+        self.assertTrue(json.loads(resp["body"]).get("unmatched"))
+
+    def _resign(self, body: dict) -> dict:
+        from standardwebhooks import Webhook
+
+        raw = json.dumps(body)
+        ts = datetime.now(timezone.utc)
+        mid = f"msg_{secrets.token_hex(6)}"
+        return {
+            "headers": {
+                "webhook-id": mid,
+                "webhook-timestamp": str(int(ts.timestamp())),
+                "webhook-signature": Webhook(os.environ["PEY_WEBHOOK_SECRET"]).sign(mid, ts, raw),
+            },
+            "body": raw,
+        }
+
+    def test_create_push_charge_stores_no_phone_and_checks_input(self) -> None:
+        import sys as _sys
+
+        create = _load_handler("create_charge")
+        module = _sys.modules["create_charge.handler"]
+        fake = {"peyPushId": "01TESTPUSH000000000000000", "codiId": "1"}
+        with patch.object(module, "create_codi_push", return_value=fake) as push:
+            ev = _event(self.key_a, {"amount": 0.01, "orderId": "6001", "method": "push", "phoneNumber": "5512345678"})
+            resp = create(ev, None)
+            self.assertEqual(_status(resp), 201)
+            body = json.loads(resp["body"])
+            self.assertEqual((body["method"], body["qrString"]), ("push", ""))
+            self.assertEqual(push.call_args.kwargs["phone_number"], "5512345678")
+            self.assertEqual(push.call_args.kwargs["metadata"]["chargeId"], body["chargeId"])
+            stored = self.ddb.Table(self.names["CHARGES_TABLE"]).get_item(Key={"chargeId": body["chargeId"]})["Item"]
+            self.assertNotIn("5512345678", json.dumps(stored, default=str))
+            self.assertEqual(stored["peyPushId"], fake["peyPushId"])
+            self.assertNotIn("peyQrId", stored)
+            # Reintento idéntico: mismo cobro, sin volver a llamar a Pey. Otra forma de pago: 409.
+            again = create(ev, None)
+            self.assertEqual(again["headers"].get("Idempotent-Replayed"), "true")
+            self.assertEqual(push.call_count, 1)
+            other = create(_event(self.key_a, {"amount": 0.01, "orderId": "6001"}), None)
+            self.assertEqual(_status(other), 409)
+
+    def test_create_push_requires_a_valid_phone(self) -> None:
+        create = _load_handler("create_charge")
+        for phone in (None, "", "123", "55123456789"):
+            with self.subTest(phone=phone):
+                body = {"amount": 0.01, "orderId": f"7{secrets.token_hex(3)}", "method": "push"}
+                if phone is not None:
+                    body["phoneNumber"] = phone
+                self.assertEqual(_status(create(_event(self.key_a, body), None)), 400)
+
     def test_revoked_key_is_rejected(self) -> None:
         raw = _new_key()
         table = self.ddb.Table(self.names["API_KEYS_TABLE"])

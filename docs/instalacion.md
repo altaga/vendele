@@ -28,7 +28,7 @@ aws secretsmanager put-secret-value --secret-id <PeyApiKeySecretName> --secret-s
 aws secretsmanager put-secret-value --secret-id <PeyWebhookSecretName> --secret-string "whsec_..."
 ```
 
-**3. En Pey, registra el aviso de pago:** pon la `WebhookUrl` de tu despliegue como destino del evento `codi.qr.payment_received`. El secreto `whsec_...` que Pey te da para ese destino es el que guardaste en el paso 2.
+**3. En Pey, registra el aviso de pago:** pon la `WebhookUrl` de tu despliegue como destino de los eventos `codi.qr.payment_received` y `codi.pn.payment_received` (este último solo si ofreces el pago por push). El secreto `whsec_...` que Pey te da para ese destino es el que guardaste en el paso 2.
 
 El webhook es parte de este proyecto y corre en tu cuenta: `POST /webhooks/pey`, atendido por [`lambdas/webhook_pey`](../lambdas/webhook_pey/handler.py). No pasa por ningún intermediario.
 

@@ -10,7 +10,7 @@ import time
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from shared.pey import PeyNotConfigured, PeyUpstreamError, list_qr_transactions
+from shared.pey import PeyNotConfigured, PeyUpstreamError, get_transaction, list_qr_transactions
 
 MIN_INTERVAL_SECONDS = 15
 
@@ -28,6 +28,17 @@ def paid_transaction(transactions: list[dict[str, Any]], expected: Any) -> dict[
     return None
 
 
+def paid_push(tx: dict[str, Any], expected: Any) -> dict[str, Any] | None:
+    """La transacción del push, solo si está PAID, es de un push CoDi y el monto es exacto."""
+    try:
+        amount = Decimal(str(tx.get("amount")))
+    except InvalidOperation:
+        return None
+    if tx.get("status") == "PAID" and tx.get("id") and tx.get("payableType") == "API_CODI_PN" and amount == Decimal(str(expected)):
+        return tx
+    return None
+
+
 def _conditional(table, **kwargs) -> bool:
     try:
         table.update_item(**kwargs)
@@ -38,7 +49,8 @@ def _conditional(table, **kwargs) -> bool:
 
 def reconcile_charge(table, item: dict[str, Any]) -> dict[str, Any]:
     """Devuelve el cobro, actualizado si Pey confirma que ya se pagó."""
-    if item.get("status") != "pending" or not item.get("peyQrId"):
+    is_push = item.get("method") == "push"
+    if item.get("status") != "pending" or not item.get("peyPushId" if is_push else "peyQrId"):
         return item
     key = {"chargeId": item["chargeId"]}
     now = int(time.time())
@@ -53,7 +65,10 @@ def reconcile_charge(table, item: dict[str, Any]) -> dict[str, Any]:
             ExpressionAttributeValues={":now": now, ":limit": now - MIN_INTERVAL_SECONDS, ":pending": "pending"},
         ):
             return item
-        tx = paid_transaction(list_qr_transactions(str(item["peyQrId"])), item.get("amount"))
+        if is_push:
+            tx = paid_push(get_transaction(str(item["peyPushId"])), item.get("amount"))
+        else:
+            tx = paid_transaction(list_qr_transactions(str(item["peyQrId"])), item.get("amount"))
         if not tx:
             return item
         now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())

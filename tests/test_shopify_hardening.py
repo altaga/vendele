@@ -90,9 +90,12 @@ class ConceptTests(unittest.TestCase):
 
 
 class AmountsMatchTests(unittest.TestCase):
-    def test_exact_and_cent_tolerance(self) -> None:
+    def test_amount_must_be_exact_to_the_cent(self) -> None:
         self.assertTrue(amounts_match(Decimal("150.00"), Decimal("150.00")))
-        self.assertTrue(amounts_match(Decimal("150.01"), Decimal("150.00")))
+        self.assertTrue(amounts_match(Decimal("150"), Decimal("150.00")))
+        self.assertFalse(amounts_match(Decimal("150.01"), Decimal("150.00")))
+        self.assertFalse(amounts_match(Decimal("149.99"), Decimal("150.00")))
+        self.assertFalse(amounts_match(Decimal("150.001"), Decimal("150.00")))
 
     def test_mismatch_rejected(self) -> None:
         self.assertFalse(amounts_match(Decimal("1.00"), Decimal("150.00")))

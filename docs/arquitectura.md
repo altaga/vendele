@@ -13,7 +13,7 @@ flowchart LR
   GW --> LS["get_status"]
   GW --> LW["webhook_pey"]
   LC --> Pey["API Pey /codi/qr"]
-  Pey -->|codi.qr.payment_received| LW
+  Pey -->|codi.qr / codi.pn payment_received| LW
   LC --> DDB[(DynamoDB)]
   LS --> DDB
   LW --> DDB
@@ -57,9 +57,15 @@ Los cobros y las claves de idempotencia se borran a los 90 días (TTL `ttl`). La
 
 | Método | Ruta | Notas |
 | --- | --- | --- |
-| `POST` | `/charges` | Body: `amount` (MXN), `orderId`, `shop`, `concept`. Cabecera `Idempotency-Key` |
+| `POST` | `/charges` | Body: `amount` (MXN), `orderId`, `shop`, `concept`; opcional `method` (`qr` por defecto o `push`) y, para push, `phoneNumber` de 10 dígitos. Cabecera `Idempotency-Key` |
 | `GET` | `/charges/{chargeId}` | Estado del cobro; concilia con Pey y sincroniza el pedido |
 | `POST` | `/webhooks/pey` | Firma Standard Webhooks obligatoria; sin llave de comercio |
+
+## Pago por push (CoDi push)
+
+Con `method: "push"` el backend llama a `POST /codi/pn` de Pey con el celular del cliente, que recibe la solicitud de pago en la app de su banco. El celular solo viaja a Pey: no se guarda en DynamoDB, no se registra y no se devuelve.
+
+El cobro guarda `method: "push"` y el `transactionId` que Pey asigna (`peyPushId`). El aviso `codi.pn.payment_received` no trae el id de un QR, así que se liga al cobro por el `chargeId` que el backend mandó en la metadata y que Pey devuelve firmada. Solo cuenta si el cobro es de tipo push y el monto coincide exactamente. Si el aviso no llega, `GET /charges/{id}` consulta `GET /transaction/{peyPushId}` y exige estado `PAID`, tipo `API_CODI_PN` y el monto exacto. Un cobro usa una sola forma de pago: un aviso de QR nunca paga un cobro por push ni al revés.
 
 ## Cómo se marca el pedido
 

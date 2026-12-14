@@ -2,7 +2,7 @@
 
 No hay modo simulado: un cobro pasa a `paid` solo cuando Pey lo confirma (webhook firmado o conciliación). Sin llave de Pey, esta guía verifica estructura, validaciones y errores explícitos; el pago real requiere tu llave.
 
-## 1. Pruebas automatizadas (46 pruebas)
+## 1. Pruebas automatizadas (65 pruebas)
 
 Necesitan Docker. No llaman a Pey ni a AWS real.
 
@@ -24,6 +24,7 @@ Sin `AWS_ENDPOINT_URL` corren solo las pruebas unitarias; las de integración se
 | `test_shopify_engine.py` | Autenticación, aislamiento entre comercios, idempotencia, `pending` → `paid`, retención de 90 días |
 | `test_shopify_hardening.py` | Validación de montos, `orderId` y `shop`; firma Standard Webhooks real |
 | `test_shopify_reconcile.py` | Conciliación con Pey |
+| `test_shopify_push.py` | CoDi push: cuerpo enviado a Pey, validación del celular, conciliación por transacción, monto exacto |
 | `test_shopify_order_sync.py` | Marcado del pedido en Shopify (solo con importe exacto, en MXN y para la tienda configurada) |
 
 ## 2. Backend local con Docker
