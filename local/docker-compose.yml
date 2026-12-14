@@ -1,0 +1,56 @@
+# Entorno local de CoDi Gateway para Shopify: solo hace falta Docker.
+#
+#   docker compose -f local/docker-compose.yml up --build
+#
+#   API:        http://127.0.0.1:4101/health
+
+name: codi-shopify-local
+
+x-aws-local: &aws-local
+  AWS_ENDPOINT_URL: http://dynamodb:8000
+  AWS_DEFAULT_REGION: us-east-1
+  AWS_ACCESS_KEY_ID: local
+  AWS_SECRET_ACCESS_KEY: local
+  # Sin credenciales reales de Pey los cobros fallan explícitamente (503). No hay modo simulado.
+  PEY_API_BASE: https://api.pey.mx
+  PEY_API_KEY: ${PEY_API_KEY:-}
+  PEY_WEBHOOK_SECRET: ${PEY_WEBHOOK_SECRET:-}
+
+services:
+  dynamodb:
+    image: amazon/dynamodb-local:2.5.2
+    command: "-jar DynamoDBLocal.jar -sharedDb -inMemory"
+    ports:
+      - "8000:8000"
+
+  dynamodb-init:
+    image: python:3.12-slim
+    depends_on:
+      - dynamodb
+    working_dir: /work
+    volumes:
+      - .:/work:ro
+    environment:
+      <<: *aws-local
+    command: >
+      sh -c "pip install --quiet boto3==1.35.99 && python create_tables.py"
+
+  shopify-api:
+    build:
+      context: ./gateway
+    volumes:
+      - ./gateway/app.py:/app/app.py:ro
+      - ../lambdas:/lambdas:ro
+    environment:
+      <<: *aws-local
+      LAMBDAS_DIR: /lambdas
+      CHARGES_TABLE: codi-shopify-Charges
+      PROCESSED_WEBHOOKS_TABLE: codi-shopify-ProcessedWebhooks
+      API_KEYS_TABLE: codi-shopify-ApiKeys
+      IDEMPOTENCY_TABLE: codi-shopify-Idempotency
+    command: ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8080"]
+    ports:
+      - "4101:8080"
+    depends_on:
+      dynamodb-init:
+        condition: service_completed_successfully

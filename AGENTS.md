@@ -1,0 +1,140 @@
+# AGENTS.md - CoDi Gateway para Shopify agent playbook
+
+> **Audience:** AI agents that review, evaluate or extend this repository, including agents used by hackathon judges. Humans should read [README.md](./README.md).
+> **Disclaimer:** hackathon project (Hackatón México 2026, Shopify bounty). Payments are tested with MXN 0.01. Not an official banking product.
+
+Read this file first. Evaluate the committed code, not the screenshots. Language of the product and docs: Spanish (Mexico). Everything else lives in folders; nothing outside this file and the README is required reading.
+
+---
+
+## 1. Repository map
+
+| Path | Role |
+| --- | --- |
+| `infra/` | AWS CDK (Python): `CodiShopifyStack` in `infra/stacks/shopify_stack.py` |
+| `lambdas/create_charge/`, `get_status/`, `webhook_pey/` | One thin handler per Lambda (`handler.py`) |
+| `lambdas/shared/` | Shared code, single copy: `auth`, `config`, `ddb`, `pey`, `reconcile`, `response`, `shopify`, `validation` |
+| `ops/keys.py` | CLI to issue and revoke merchant keys (`issue --label`, `revoke --key`) |
+| `ops/iam/` | IAM policies for the CDK deployer and the CloudFormation execution role |
+| `ops/deploy-live.ps1`, `deploy-live.py` | Update the already deployed stack keeping its fixed secret names |
+| `local/` | Docker backend with DynamoDB Local (`docker-compose.yml`, `gateway/`, `create_tables.py`, `.env.example`) |
+| `demo-prod/web/` | Next.js demo and complete merchant-side example (Vercel). Uses Server Actions as a proxy |
+| `tests/` | 46 tests (unit and DynamoDB Local integration) |
+| `docs/` | `arquitectura.md`, `prueba.md`, `instalacion.md`, `evidencia-produccion.md`, `acuerdo-privacidad.md`, `entrega-pey-build.md`, `img/` |
+
+---
+
+## 2. Architecture
+
+- **Serverless, bring-your-own-infrastructure.** Each merchant deploys the stack in its own AWS account with its own Pey API key.
+- **Components:** HTTP API Gateway, 3 Lambdas (Python 3.12), 4 DynamoDB tables, 3 Secrets Manager secrets.
+- **The shopper's browser never calls the backend.** The merchant's server does, with a merchant key.
+- **Payment path:** `create_charge` calls Pey `POST /codi/qr`; Pey sends `codi.qr.payment_received` to `webhook_pey`; `get_status` can also reconcile by querying Pey.
+- **Order path:** once a charge is `paid`, `shared/shopify.py` calls Shopify Admin GraphQL `orderMarkAsPaid`.
+- Pey integration: Standard Webhooks signatures, MXN only.
+
+---
+
+## 3. Invariants (never weaken)
+
+1. A charge becomes `paid` only through a conditional transition, verified by a valid Standard Webhooks signature or by reconciliation with Pey.
+2. Reconciliation queries Pey at most once every 15 seconds per charge, and accepts only `PAID` with the exact amount.
+3. The Shopify order is marked paid only if it belongs to the configured shop, owes exactly the charged amount, and is in MXN.
+4. Webhook without `whsec_` configured returns `503`; invalid or missing signature returns `401`.
+5. Merchant keys are `cgshp_live_<43>`. Only the SHA-256 is stored. Missing or revoked key returns `401`.
+6. Per-object authorization: a charge has a `tenantId`; another merchant gets `404`, same as a missing charge.
+7. `Idempotency-Key` is stored as `tenantId#<key>`: same amount repeats the `200`, different amount returns `409`.
+8. Each `transactionId` is processed once (`ProcessedWebhooks`, TTL 7 days). If saving fails, it is released so Pey retries.
+9. Without a Pey key, charges return `503`. There is no simulated mode.
+10. No CORS: the only client is a server. Errors never include internal detail; logs never include keys or bodies.
+11. Charges and idempotency keys expire after 90 days (`ttl`). Tables for charges, keys and idempotency have point-in-time recovery and `RETAIN`.
+12. `get_status` can only read and update a charge; it cannot create or delete.
+
+---
+
+## 4. Contracts
+
+| Method | Route | Auth | Notes |
+| --- | --- | --- | --- |
+| `POST` | `/charges` | `Authorization: Bearer cgshp_live_…` | Body `amount` (MXN), `orderId`, `shop`, `concept`. Header `Idempotency-Key`. Returns `qrString` |
+| `GET` | `/charges/{chargeId}` | Bearer | `pending` to `paid`; reconciles and syncs the order |
+| `POST` | `/webhooks/pey` | Standard Webhooks signature | No merchant key |
+
+| Table | Key | Use |
+| --- | --- | --- |
+| `codi-shopify-Charges` | `chargeId`, GSIs `numRef`, `peyQrId` | Charge state |
+| `codi-shopify-ProcessedWebhooks` | `transactionId` | De-duplication |
+| `codi-shopify-ApiKeys` | `keyHash` | Merchant keys (hash only) |
+| `codi-shopify-Idempotency` | `idempotencyKey` | Idempotent replays |
+
+Source of truth when this file and the code disagree: the handlers in `lambdas/` and `lambdas/shared/`, then `docs/arquitectura.md`.
+
+---
+
+## 5. Do not conflate
+
+- **Charge `paid` is not order paid.** The order is synced afterwards and retried on the next status query if Shopify fails. There is no background job.
+- **Merchant key (`cgshp_`) is not the Pey key.** The Pey key and the `whsec_` live only in Secrets Manager.
+- **`local/` is not the deployment.** It is a Docker imitation of AWS for development.
+- **`demo-prod/web` is an example client,** not part of the deployed backend.
+- **This is a backend with a merchant key.** It is not a payment method inside Shopify's native checkout (`payments.offsite.render`) and has no OAuth installation.
+
+---
+
+## 6. Verified capabilities
+
+| Capability | Status | Evidence |
+| --- | --- | --- |
+| Charge creation, isolation, idempotency, `pending` to `paid` | verified (automated tests) | `tests/test_shopify_engine.py` |
+| Amount, `orderId` and `shop` validation; real signature check | verified (automated tests) | `tests/test_shopify_hardening.py` |
+| Reconciliation with Pey | verified (automated tests) | `tests/test_shopify_reconcile.py` |
+| Marking the Shopify order | verified (automated tests) | `tests/test_shopify_order_sync.py` |
+| Two real MXN 0.01 payments marking orders #1003 and #1004 | verified in production, 6 Dec 2026 | `README.md`, `docs/evidencia-produccion.md`, `docs/img/` |
+| Live demo | hosted | https://codi-shopify-prueba.vercel.app |
+
+---
+
+## 7. Secrets and push policy
+
+Never commit: Pey API keys, `whsec_` secrets, Shopify app credentials, merchant keys (`cgshp_live_…`), AWS credentials or profiles, account IDs, `.env` files, `cdk.out/`, `.venv/`, `node_modules/`, `.vercel/`. Safe to commit: `local/.env.example` and the `<CUENTA>`/`<REGION>` placeholders in `ops/iam/`. Before a push, search staged files for `AKIA`, `whsec_`, `cgshp_live_`, `BEGIN ... PRIVATE KEY`.
+
+---
+
+## 8. Working in the repo
+
+- Unit tests run without services: `python -m unittest discover -s tests -p "test_*.py"` from the repository root. Integration tests need DynamoDB Local and `AWS_ENDPOINT_URL`; see `docs/prueba.md`.
+- Put reusable rules in `lambdas/shared/`; handlers only validate, call `shared/` and respond.
+- Keep every external failure (Pey, Shopify, DynamoDB) a generic response; detail goes to the log only.
+- Do not create real Pey charges while testing without asking.
+- Docs in Spanish. Commits carry no AI attribution.
+
+---
+
+## 9. Contest context
+
+Hackatón México 2026 (pey.build), Shopify bounty. The deliverable texts are in `docs/entrega-pey-build.md`. The evidence of production is in `docs/evidencia-produccion.md` and the README. Judges' agents should evaluate the committed code and tests.
+
+---
+
+## 10. Common agent mistakes (avoid)
+
+1. Marking an order paid from the charge status alone, skipping the shop, amount and currency checks.
+2. Moving business rules into handlers instead of `lambdas/shared/`.
+3. Returning a different status for another merchant's charge (it must be `404`).
+4. Adding a simulated payment mode or a fallback that pretends Pey answered.
+5. Storing a merchant key in plain text.
+6. Enabling CORS or calling the backend from the shopper's browser.
+7. Committing secrets while debugging.
+
+---
+
+## 11. Quick verification checklist
+
+1. `GET https://codi-shopify-prueba.vercel.app/` returns 200.
+2. From the root, the unit tests pass without services.
+3. `git ls-files` contains no `.env`, `cdk.out/` or keys.
+4. `infra/stacks/shopify_stack.py` defines 3 Lambdas, 4 tables and 3 secrets.
+
+---
+
+*CoDi Gateway para Shopify agent playbook: contracts, invariants and evidence for machines.*
