@@ -23,7 +23,6 @@ def files() -> list[str]:
     return [
         n for n in names
         if not n.startswith("demo-prod/")
-        and n != "docs/acuerdo-privacidad.md"  # lo completa y adopta quien opera la app
         and not (Path(n).name.startswith(".env") and not n.endswith(".example"))
         and (ROOT / n).is_file()
     ]

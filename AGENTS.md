@@ -20,7 +20,7 @@ Read this file first. Evaluate the committed code, not the screenshots. Language
 | `local/` | Docker backend with DynamoDB Local (`docker-compose.yml`, `gateway/`, `create_tables.py`, `.env.example`) |
 | `demo-prod/web/` | Next.js demo and complete merchant-side example. Deployed with CDK as `CodiShopifyDemoStack` (container Lambda behind an HTTP API). Uses Server Actions as a proxy |
 | `tests/` | 65 tests (unit and DynamoDB Local integration) |
-| `docs/` | `arquitectura.md`, `prueba.md`, `instalacion.md`, `evidencia-produccion.md`, `acuerdo-privacidad.md`, `entrega-pey-build.md`, `img/` |
+| `docs/img/` | Screenshots and logo. All documentation is in `README.md` |
 
 ---
 
@@ -70,7 +70,7 @@ Read this file first. Evaluate the committed code, not the screenshots. Language
 | `codi-shopify-ApiKeys` | `keyHash` | Merchant keys (hash only) |
 | `codi-shopify-Idempotency` | `idempotencyKey` | Idempotent replays |
 
-Source of truth when this file and the code disagree: the handlers in `lambdas/` and `lambdas/shared/`, then `docs/arquitectura.md`.
+Source of truth when this file and the code disagree: the handlers in `lambdas/` and `lambdas/shared/`, then `README.md`.
 
 ---
 
@@ -93,7 +93,7 @@ Source of truth when this file and the code disagree: the handlers in `lambdas/`
 | Reconciliation with Pey | verified (automated tests) | `tests/test_shopify_reconcile.py` |
 | Marking the Shopify order | verified (automated tests) | `tests/test_shopify_order_sync.py` |
 | CoDi push: request body, webhook matching, exact amount, reconciliation, phone never stored | verified (automated tests) | `tests/test_shopify_push.py`, `tests/test_shopify_engine.py` |
-| Two real MXN 0.01 payments marking orders #1003 and #1004 | verified in production, 6 Dec 2026 | `README.md`, `docs/evidencia-produccion.md`, `docs/img/` |
+| Two real MXN 0.01 payments marking orders #1003 and #1004 | verified in production, 6 Dec 2026 | `README.md`, `docs/img/` |
 | Live demo | hosted (AWS, `CodiShopifyDemoStack`) | https://w1dzhisb8k.execute-api.us-east-1.amazonaws.com/ |
 
 ---
@@ -106,7 +106,7 @@ Never commit: Pey API keys, `whsec_` secrets, Shopify app credentials, merchant 
 
 ## 8. Working in the repo
 
-- Unit tests run without services: `python -m unittest discover -s tests -p "test_*.py"` from the repository root. Integration tests need DynamoDB Local and `AWS_ENDPOINT_URL`; see `docs/prueba.md`.
+- Unit tests run without services: `python -m unittest discover -s tests -p "test_*.py"` from the repository root. Integration tests need DynamoDB Local and `AWS_ENDPOINT_URL`; see the «Pruebas» section of `README.md`.
 - Put reusable rules in `lambdas/shared/`; handlers only validate, call `shared/` and respond.
 - Keep every external failure (Pey, Shopify, DynamoDB) a generic response; detail goes to the log only.
 - Do not create real Pey charges while testing without asking.
@@ -116,7 +116,7 @@ Never commit: Pey API keys, `whsec_` secrets, Shopify app credentials, merchant 
 
 ## 9. Contest context
 
-Hackatón México 2026 (pey.build), Shopify bounty. The deliverable texts are in `docs/entrega-pey-build.md`. The evidence of production is in `docs/evidencia-produccion.md` and the README. Judges' agents should evaluate the committed code and tests.
+Hackatón México 2026 (pey.build), Shopify bounty. The evidence of production is in the README. Judges' agents should evaluate the committed code and tests.
 
 ---
 
