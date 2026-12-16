@@ -129,7 +129,7 @@ Never commit: Pey API keys, `whsec_` secrets, Shopify app credentials, merchant 
 
 ## 8. Working in the repo
 
-- Unit tests run without services: `python -m unittest discover -s tests -p "test_*.py"` from the repository root, after `pip install boto3 -r lambdas/requirements.txt`. Integration tests need DynamoDB Local and `AWS_ENDPOINT_URL`; see the «Pruebas» section of `README.md`.
+- Unit tests run without services: `python -m unittest discover -s tests -p "test_*.py"` from the repository root, after `pip install boto3 -r lambdas/requirements.txt`. The 12 integration tests need DynamoDB Local: start `amazon/dynamodb-local` on port 8000, set `AWS_ENDPOINT_URL=http://127.0.0.1:8000` with dummy AWS credentials and region `us-east-1`, and run `python local/create_tables.py` first. `local/` is a development aid only; it is not part of the deliverable.
 - Put reusable rules in `lambdas/shared/`; handlers only validate, call `shared/` and respond.
 - Keep every external failure (Pey, Shopify, DynamoDB) a generic response; detail goes to the log only.
 - After changing deliverable code, rebuild the demo download with `python demo-prod/tools/build_zip.py`; the SHA-256 shown by the demo changes.
