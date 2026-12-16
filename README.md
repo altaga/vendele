@@ -95,16 +95,14 @@ Capturas reales del 6 dic 2026, con el ID de cuenta y las URLs tapados. Cada una
   </tr>
 </table>
 
-**¿Se movió dinero de verdad?** Las mismas transacciones en el panel de Pey (izquierda) y en la app del banco (derecha):
+**¿Se movió dinero de verdad?** Las mismas transacciones aparecen en el panel de Pey:
 
-<table>
-  <tr>
-    <td><img src="./docs/img/pey-transacciones.png" alt="Transacciones en el panel de Pey"></td>
-    <td><img src="./docs/img/banco.png" alt="El cargo en la app del banco" width="320"></td>
-  </tr>
-</table>
+![Transacciones en el panel de Pey](./docs/img/pey-transacciones.png)
 
-En el panel de Pey se ven las transacciones de este proyecto (`01M979NDT6MY9FCP4A564GWXZN` y `01M970PAYDK0S5QXRD2TPQZWH8`). Lo que no pertenece a él está tapado.
+En el panel se ven las transacciones de este proyecto (`01M979NDT6MY9FCP4A564GWXZN` y `01M970PAYDK0S5QXRD2TPQZWH8`); lo que no pertenece a él está tapado. Del otro lado, la app del banco de quien pagó muestra el mismo cargo:
+
+<p align="center"><img src="./docs/img/banco.png" alt="El cargo de $0.01 en la app del banco" width="260"></p>
+<p align="center"><sub>La app bancaria con el cobro CoDi de $0.01 MXN.</sub></p>
 
 ## Cómo está hecho
 
