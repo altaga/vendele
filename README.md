@@ -1,6 +1,6 @@
-# CoDi Gateway para Shopify
+# Véndele para Shopify
 
-<p align="center"><img src="./docs/img/logo.svg" width="96" alt="CoDi Gateway"></p>
+<p align="center"><img src="./docs/img/logo.svg" width="96" alt="Véndele"></p>
 
 <h3 align="center">Tu cliente escanea un QR, paga con su app del banco<br>y el pedido de Shopify pasa solo de <i>Pago pendiente</i> a <i>Pagado</i>.</h3>
 
